@@ -1,5 +1,15 @@
 # Change Log
 
+## [Unreleased]
+
+* [Added] `TemplateBundle` and `Registry::register_template_bundle` for
+  atomic, all-or-nothing version swaps of a group of mutually referencing
+  templates and partials. The bundle is committed only when every member
+  compiles and all static partial references resolve within the bundle;
+  failures report all rejected members in stable order and leave the
+  registry untouched. Removed members are dropped together with their
+  dev-mode sources.
+
 ## [6.4.4] - 2026-08-12
 
 * [Changed] We have to revert `preserve_json_order` as a default feature. Users

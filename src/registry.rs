@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use serde::Serialize;
 
+use crate::bundle::{TemplateBundle, TemplateBundleError, collect_partial_dependencies};
 use crate::context::Context;
 use crate::decorators::{self, DecoratorDef};
 #[cfg(feature = "script_helper")]
@@ -503,6 +504,127 @@ impl<'reg> Registry<'reg> {
     pub fn unregister_template(&mut self, name: &str) {
         self.templates.remove(name);
         self.template_sources.remove(name);
+    }
+
+    /// Atomically replace all registered templates with a [`TemplateBundle`].
+    ///
+    /// This is the versioned counterpart of [`register_template_string`] for
+    /// a group of templates and partials that reference each other. The
+    /// bundle is validated as a whole before anything changes:
+    ///
+    /// 1. Every member must compile.
+    /// 2. Every static partial reference (`{{> name}}`, `{{#> name}}`) must
+    ///    resolve to another member of the bundle, or to an inline partial
+    ///    (`{{#*inline "name"}}`) defined within the referring template.
+    ///    Dynamic references such as `{{> (lookup . "which")}}` cannot be
+    ///    checked statically and are not validated.
+    ///
+    /// If any member fails either check, a [`TemplateBundleError`] listing
+    /// **all** failed members (sorted by name, so the output is stable) is
+    /// returned and the registry is left exactly as it was: no new member
+    /// becomes visible and no existing template is removed.
+    ///
+    /// On success the commit is a single swap: the bundle becomes the
+    /// complete set of templates known to the registry. Templates that were
+    /// registered before (by any registration API) and are not part of the
+    /// bundle are removed, together with their dev-mode sources, so a
+    /// deleted member can never be silently reloaded from a stale file in
+    /// dev mode. Because the new template set is fully built before the
+    /// swap, concurrent renders never observe a mixture of the old and the
+    /// new version.
+    ///
+    /// Submitting the same bundle content again is idempotent: it succeeds
+    /// and leaves the registry in an equivalent state.
+    ///
+    /// Helpers, decorators, the escape fn and modes (strict, dev, ...) are
+    /// not affected by a bundle commit.
+    ///
+    /// ```rust
+    /// use handlebars::{Handlebars, TemplateBundle};
+    ///
+    /// let mut hbs = Handlebars::new();
+    ///
+    /// let v1 = TemplateBundle::new()
+    ///     .template("page", "v1: {{> footer}}")
+    ///     .partial("footer", "(c) 2025");
+    /// hbs.register_template_bundle(&v1).unwrap();
+    /// assert_eq!("v1: (c) 2025", hbs.render("page", &()).unwrap());
+    ///
+    /// // A broken v2 is rejected as a whole: "page" stays at v1 and the
+    /// // new member "other" never becomes visible.
+    /// let v2 = TemplateBundle::new()
+    ///     .template("page", "v2: {{> footer}}")
+    ///     .partial("footer", "(c) 2026")
+    ///     .template("other", "{{unclosed");
+    /// assert!(hbs.register_template_bundle(&v2).is_err());
+    /// assert_eq!("v1: (c) 2025", hbs.render("page", &()).unwrap());
+    /// assert!(!hbs.has_template("other"));
+    ///
+    /// // A fixed v2 commits atomically; members dropped from the bundle
+    /// // are removed from the registry.
+    /// let v2 = TemplateBundle::new()
+    ///     .template("page", "v2: {{> footer}}")
+    ///     .partial("footer", "(c) 2026");
+    /// hbs.register_template_bundle(&v2).unwrap();
+    /// assert_eq!("v2: (c) 2026", hbs.render("page", &()).unwrap());
+    /// ```
+    ///
+    /// [`register_template_string`]: Registry::register_template_string
+    pub fn register_template_bundle(
+        &mut self,
+        bundle: &TemplateBundle,
+    ) -> Result<(), TemplateBundleError> {
+        // Phase 1: compile every member. Nothing is mutated yet, so any
+        // failure (or even a panic) leaves the previous state visible.
+        let mut compiled: BTreeMap<String, Template> = BTreeMap::new();
+        let mut compile_errors: Vec<(String, TemplateError)> = Vec::new();
+        for (name, member) in bundle.members() {
+            match Template::compile2(
+                &member.source,
+                TemplateOptions {
+                    name: Some(name.clone()),
+                    is_partial: member.is_partial,
+                    prevent_indent: self.prevent_indent,
+                },
+            ) {
+                Ok(template) => {
+                    compiled.insert(name.clone(), template);
+                }
+                Err(e) => compile_errors.push((name.clone(), e)),
+            }
+        }
+
+        // Phase 2: dependency closure. Every static partial reference must
+        // resolve within the bundle itself.
+        let mut unresolved_dependencies: Vec<(String, Vec<String>)> = Vec::new();
+        for (name, template) in &compiled {
+            let (references, inline_definitions) = collect_partial_dependencies(template);
+            let missing: Vec<String> = references
+                .iter()
+                .filter(|reference| {
+                    !inline_definitions.contains(*reference) && !compiled.contains_key(*reference)
+                })
+                .cloned()
+                .collect();
+            if !missing.is_empty() {
+                unresolved_dependencies.push((name.clone(), missing));
+            }
+        }
+
+        if !compile_errors.is_empty() || !unresolved_dependencies.is_empty() {
+            return Err(TemplateBundleError::new(
+                compile_errors,
+                unresolved_dependencies,
+            ));
+        }
+
+        // Phase 3: commit. The fully validated template set replaces the
+        // old one in a single swap, and stale dev-mode sources of removed
+        // members are dropped so they cannot be reloaded behind the
+        // registry's back.
+        self.templates = compiled.into_iter().collect();
+        self.template_sources.clear();
+        Ok(())
     }
 
     /// Register a helper

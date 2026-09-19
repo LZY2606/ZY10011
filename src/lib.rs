@@ -415,6 +415,7 @@ extern crate serde_derive;
 extern crate serde_json;
 
 pub use self::block::{BlockContext, BlockParamHolder, BlockParams};
+pub use self::bundle::{TemplateBundle, TemplateBundleError};
 pub use self::context::Context;
 pub use self::decorators::DecoratorDef;
 pub use self::error::{RenderError, RenderErrorReason, TemplateError, TemplateErrorReason};
@@ -435,6 +436,7 @@ pub use self::serde_json::Value as JsonValue;
 #[macro_use]
 mod macros;
 mod block;
+mod bundle;
 mod context;
 mod decorators;
 mod error;
