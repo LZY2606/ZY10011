@@ -160,6 +160,31 @@ embed your page into this parent.
 You can find a real example of template inheritance in
 `examples/partials.rs` and templates used by this file.
 
+#### Atomic template package updates
+
+When a set of templates and partials are versioned together (for example a
+directory of templates that reference each other), update them as a single
+package. `update_templates` compiles every member, verifies partial
+references and detects template cycles before switching the registry to the
+new version; if anything fails the registry keeps rendering the previous
+version and the returned error lists all failing members:
+
+```rust
+use handlebars::{Handlebars, TemplatePackage};
+
+let mut hbs = Handlebars::new();
+hbs
+    .update_templates(TemplatePackage::from([
+        ("page", "<h1>{{> title}}</h1>"),
+        ("title", "{{heading}}"),
+    ]))
+    .unwrap();
+```
+
+A complete, compiling example lives in `examples/template_package.rs` and the
+commit/rollback design is described in
+[`docs/template-package-design.md`](docs/template-package-design.md).
+
 #### Auto-reload in dev mode
 
 By turning on `dev_mode`, handlebars auto reloads any template and scripts that

@@ -428,6 +428,7 @@ pub use self::registry::{DirectorySourceOptions, DirectorySourceOptionsBuilder};
 pub use self::registry::{EscapeFn, Registry as Handlebars, html_escape, no_escape};
 pub use self::render::{Decorator, Evaluable, Helper, RenderContext, Renderable};
 pub use self::template::Template;
+pub use self::template_package::{TemplateMemberError, TemplatePackage, TemplatePackageError};
 
 #[doc(hidden)]
 pub use self::serde_json::Value as JsonValue;
@@ -449,6 +450,7 @@ mod render;
 mod sources;
 mod support;
 pub mod template;
+mod template_package;
 mod util;
 
 /// Test helpers shared by this crate's tests and, behind the `testing` cargo

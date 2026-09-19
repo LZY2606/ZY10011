@@ -1,5 +1,16 @@
 # Change Log
 
+## [Unreleased]
+
+* [Added] `Registry::update_templates` together with the `TemplatePackage`,
+  `TemplatePackageError` and `TemplateMemberError` types, for applying a set
+  of named templates and partials atomically: the whole package is compiled
+  and its partial dependencies are validated (missing references and template
+  cycles) before the registry switches to the new version. Failed updates
+  leave the previously registered templates visible, report every failing
+  member in name order, and detach dev mode file sources for replaced or
+  removed members. See `docs/template-package-design.md`.
+
 ## [6.4.4] - 2026-08-12
 
 * [Changed] We have to revert `preserve_json_order` as a default feature. Users

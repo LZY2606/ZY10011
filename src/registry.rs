@@ -61,7 +61,7 @@ pub fn no_escape(data: &str) -> String {
 /// It maintains compiled templates and registered helpers.
 #[derive(Clone)]
 pub struct Registry<'reg> {
-    templates: HashMap<String, Template>,
+    pub(crate) templates: HashMap<String, Template>,
 
     helpers: HashMap<String, Arc<dyn HelperDef + Send + Sync + 'reg>>,
     decorators: HashMap<String, Arc<dyn DecoratorDef + Send + Sync + 'reg>>,
@@ -70,11 +70,11 @@ pub struct Registry<'reg> {
     strict_mode: bool,
     dev_mode: bool,
     recursive_lookup: bool,
-    prevent_indent: bool,
+    pub(crate) prevent_indent: bool,
     #[cfg(feature = "script_helper")]
     pub(crate) engine: Arc<Engine>,
 
-    template_sources:
+    pub(crate) template_sources:
         HashMap<String, Arc<dyn Source<Item = String, Error = IoError> + Send + Sync + 'reg>>,
     #[cfg(feature = "script_helper")]
     script_sources:
